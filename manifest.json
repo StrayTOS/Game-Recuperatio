@@ -31,7 +31,7 @@
             "label": "Title Screen"
         }
     ],
-    "orientation": "portrait-primary",
+    "orientation": "landscape-primary",
     "display_override": [
         "fullscreen",
         "minimal-ui"
