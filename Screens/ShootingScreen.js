@@ -6,6 +6,7 @@ import { BulletManager } from '../GameLogic/BulletManager.js';
 import { ItemManager } from '../GameLogic/ItemManager.js';
 import { audioManager } from '../GameEngine/AudioManager.js';
 import { textureManager } from '../GameEngine/TextureManager.js';
+import { GeometryUtils } from '../GameEngine/GeometryUtils.js';
 
 export class ShootingScreen extends BaseScene {
     setup() {
@@ -20,10 +21,20 @@ export class ShootingScreen extends BaseScene {
 
         // Background
         this.backgroundGroup = new THREE.Group();
+        this.backgroundGroup.position.z = -1;
+        this.bgScale = 6 / 5; // Camera is at z=5; keep visual scale/scroll identical at z=-1
+        this.backgroundGroup.scale.setScalar(this.bgScale);
         this.scene.add(this.backgroundGroup);
 
         const texture = textureManager.getTexture('TextureImage/stage1_atlas.png');
         if (texture) {
+            /* TODO:
+                The background can be specified as an atlas by arranging four horizontally
+                long PlaneGeometry elements, but this changes the calculation of the end of the scroll,
+                so it is currently on hold and left as it is with a 16-cell configuration.
+                A future challenge is to determine the calculation formula that matches
+                the end of the scroll even if the background width changes.
+            */
             const meshWidth = 9;
             const meshHeight = 9;
             const geometry = new THREE.PlaneGeometry(meshWidth, meshHeight);
@@ -32,34 +43,7 @@ export class ShootingScreen extends BaseScene {
                 // Clone geometry to modify UVs
                 const geo = geometry.clone();
                 const uvs = geo.attributes.uv;
-
-                // Calculate UVs
-                // 4 Rows, 4 Columns
-                const row = Math.floor(i / 4);
-                const col = i % 4;
-
-                // V is inverted in Three.js (0 is bottom)
-                // Row 0 (Top) -> V: 0.75 to 1.0
-                // Row 1 -> V: 0.5 to 0.75
-                // Row 2 -> V: 0.25 to 0.5
-                // Row 3 -> V: 0.0 to 0.25
-                const vMin = 1.0 - ((row + 1) * 0.25);
-                const vMax = 1.0 - (row * 0.25);
-                const uMin = col * 0.25;
-                const uMax = (col + 1) * 0.25;
-
-                // Quad UVs: BL, BR, TL, TR (indexed)
-                // We want:
-                // 0: (uMin, vMax)
-                // 1: (uMax, vMax)
-                // 2: (uMin, vMin)
-                // 3: (uMax, vMin)
-
-                uvs.setXY(0, uMin, vMax);
-                uvs.setXY(1, uMax, vMax);
-                uvs.setXY(2, uMin, vMin);
-                uvs.setXY(3, uMax, vMin);
-
+                GeometryUtils.setAtlasCellUVs(geo, 4, 4, i);
                 const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
                 const mesh = new THREE.Mesh(geo, material);
                 mesh.position.x = i * meshWidth;
@@ -67,7 +51,7 @@ export class ShootingScreen extends BaseScene {
             }
 
             // Initial Position: Left edge at screen left (-8)
-            this.backgroundGroup.position.x = -2.4;
+            this.backgroundGroup.position.x = ((meshWidth * 0.5) - (2.4 + 4.5)) * this.bgScale;
         }
 
         // Lighting
@@ -264,8 +248,6 @@ export class ShootingScreen extends BaseScene {
         hud.appendChild(this.victoryText);
 
         this.uiContainer.appendChild(hud);
-
-        this.uiContainer.appendChild(hud);
     }
 
     spawnItem(position, type, velocity) {
@@ -282,7 +264,7 @@ export class ShootingScreen extends BaseScene {
 
         this.player.update(deltaTime);
         this.bulletManager.update(deltaTime);
-        this.enemyManager.update(deltaTime, this.player);
+        this.enemyManager.update(deltaTime);
         this.itemManager.update(deltaTime);
 
         // Scroll Background
@@ -296,10 +278,12 @@ export class ShootingScreen extends BaseScene {
             //  to the time it takes to reach the deepest part.
 
             // Easing Logic
-            // Total distance 132.6 units over 60 seconds
+            // Total distance 132.6 units over 60 seconds (scaled by bgScale for z=-1 depth)
             // Ease-in (3s) -> Constant (54s) -> Ease-out (3s)
             // Max Speed v = 132.6 / (3*0.5 + 54 + 3*0.5) = 132.6 / 57
-            const maxSpeed = 132.6 / (60 - (3 + 5) * 0.5);
+            const bgScale = this.bgScale || 1;
+            const totalScrollDistance = 132.6 * bgScale;
+            const maxSpeed = totalScrollDistance / (60 - (3 + 5) * 0.5);
             let speed = 0;
 
             if (this.stageTime < 3) {
@@ -312,7 +296,7 @@ export class ShootingScreen extends BaseScene {
                 speed = 0;
             }
 
-            if (this.backgroundGroup.position.x > -132.6) { // -132.6 Allow slightly more range to ensure completion
+            if (this.backgroundGroup.position.x > -totalScrollDistance) { // Allow slightly more range to ensure completion
                 this.backgroundGroup.position.x -= speed * deltaTime;
             }
         }

@@ -3,12 +3,12 @@
     "name": "Recuperatio",
     "icons": [
         {
-            "src": "./images/android-chrome-192x192.png",
+            "src": "./Images/android-chrome-192x192.png",
             "type": "image/png",
             "sizes": "192x192"
         },
         {
-            "src": "./images/android-chrome-512x512.png",
+            "src": "./Images/android-chrome-512x512.png",
             "type": "image/png",
             "sizes": "512x512"
         }
@@ -17,14 +17,14 @@
     "description": "This is a shooting game created using Google Antigravity's Gemini 3 Pro (High). It consists of HTML + CSS + JavaScript (THREE.js).",
     "screenshots": [
         {
-            "src": "./images/screenshot.png",
+            "src": "./Images/screenshot.png",
             "type": "image/png",
             "sizes": "1920x1080",
             "form_factor": "wide",
             "label": "Title Screen"
         },
         {
-            "src": "./images/screenshot.png",
+            "src": "./Images/screenshot.png",
             "type": "image/png",
             "sizes": "1920x1080",
             "form_factor": "narrow",

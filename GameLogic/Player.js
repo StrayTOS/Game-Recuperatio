@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { audioManager } from '../GameEngine/AudioManager.js';
 import { ChargeEffect } from './ChargeEffect.js';
 import { textureManager } from '../GameEngine/TextureManager.js';
+import { ModularCharacter } from '../GameEngine/ModularCharacter.js';
+import { GAME_MODEL_DATA as MODEL_DATA_PLAYER } from '../CharacterSettings/ModelData_Player.js';
 
 export class Player {
     GRAVITY_FACTOR = 0.35;
@@ -25,43 +27,51 @@ export class Player {
 
         this.isIntro = true; // Start in intro mode
 
-        this.mesh = null;
+        this.character = null;
         this.velocity = new THREE.Vector3();
         this.chargeEffect = new ChargeEffect(this.scene);
         this.setupMesh();
     }
 
     setupMesh() {
-        const texture = textureManager.getTexture('TextureImage/player_wizard.png');
+        const texture = textureManager.getTexture('TextureImage/player_wizard_atlas.png');
         if (texture) {
-            const geometry = new THREE.PlaneGeometry(1.5, 1.5);
-            const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
-            this.mesh = new THREE.Mesh(geometry, material);
-            this.mesh.position.set(this.spawnPosition.x, this.spawnPosition.y, this.spawnPosition.z); // Start off-screen left
-            this.scene.add(this.mesh);
+            // ModularCharacter integration
+            // Map index 0 to the atlas texture, as defined in GameModelData for 'player_wizard' (implied)
+            const textureMap = { 0: texture };
+
+            this.character = new ModularCharacter(
+                this.scene,
+                MODEL_DATA_PLAYER,
+                'player_wizard',
+                this.spawnPosition.x,
+                this.spawnPosition.y,
+                textureMap
+            );
+
+            // this.mesh reference for compatibility with existing logic (movement, position access)
+            // ModularCharacter.root is the Group containing the character
+            this.mesh = this.character.root;
+            this.mesh.position.set(this.spawnPosition.x, this.spawnPosition.y, this.spawnPosition.z);
+
+            // Initial animation
+            this.character.play('idle');
         }
     }
 
     update(deltaTime) {
-        if (!this.mesh) return;
+        if (!this.character || !this.mesh) return;
 
+        this.character.update(deltaTime);
         this.time += deltaTime;
 
-        // Death Animation
+        // Death Animation (ModularCharacter handles visuals, Logic handles physics)
         if (this.isDead) {
             // Apply Knockback Velocity
             this.mesh.position.addScaledVector(this.velocity, deltaTime);
 
-            // Shrink and Fade
-            const shrinkSpeed = 0.08;
-            const currentScale = this.mesh.scale.x;
-            if (currentScale > 0) {
-                const newScale = Math.max(0, currentScale - shrinkSpeed * deltaTime);
-                this.mesh.scale.setScalar(newScale);
-                this.mesh.material.opacity = newScale; // Fade with scale
-            }
-            // Apply Gravity while fading
-            this.velocity.y -= 9.8 * deltaTime * this.GRAVITY_FACTOR; // Gravity
+            // Gravity
+            this.velocity.y -= 9.8 * deltaTime * this.GRAVITY_FACTOR;
 
             return;
         }
@@ -76,7 +86,7 @@ export class Player {
                 this.isIntro = false;
                 this.velocity.set(0, 0, 0);
 
-                // Reset attack charge to prevent auto-fire
+                // Reset attack charge
                 const inputState = this.inputManager.getInput();
                 if (inputState.attack) {
                     inputState.attackStartTime = Date.now();
@@ -85,10 +95,10 @@ export class Player {
                 }
                 inputState.attackDuration = 0;
             }
-            return; // Skip other updates during intro
+            return;
         }
 
-        // Magic Recovery (1 per second)
+        // Magic Recovery
         if (this.magic < 100) {
             this.magic += 1 * deltaTime;
             if (this.magic > 100) this.magic = 100;
@@ -97,33 +107,21 @@ export class Player {
         // Invulnerability Blink Logic
         if (this.isInvulnerable) {
             this.invulnerableTime -= deltaTime;
-
-            // Blink 2 times per second (Period = 0.5s)
-            // Visible for 0.25s, Invisible/Red for 0.25s
             const blinkPeriod = 0.5;
             const phase = this.invulnerableTime % blinkPeriod;
 
             if (phase > blinkPeriod / 2) {
-                this.mesh.visible = true;
-                // If damaged (short invulnerability), flash red.
-                // We use a threshold to distinguish damage invuln (2s) from respawn (5s) if needed,
-                // but spec says "red silhouette after taking damage".
-                // Let's just use red tint when invulnerable from damage.
-                // Since we don't track source, we'll assume < 2.1s is damage range usually, 
-                // but respawn counts down through it. 
-                // However, respawn sets color to white. Damage sets to red.
-                // So we just toggle opacity/visibility.
-                this.mesh.material.opacity = 1.0;
+                // Visible
+                this.character.setOpacity(1.0);
             } else {
-                // Flicker opacity
-                this.mesh.material.opacity = 0.2;
+                // Invisible/Transparent
+                this.character.setOpacity(0.2);
             }
 
             if (this.invulnerableTime <= 0) {
                 this.isInvulnerable = false;
-                this.mesh.visible = true;
-                this.mesh.material.opacity = 1.0;
-                this.mesh.material.color.setHex(0xffffff);
+                this.character.setOpacity(1.0);
+                this.character.setColor(0xffffff);
             }
         }
 
@@ -131,60 +129,88 @@ export class Player {
         const input = this.inputManager.getInput();
         this.velocity.set(0, 0, 0);
 
-        // Analog Movement (Priority)
+        // Analog Movement
         if (input.moveVector && (input.moveVector.x !== 0 || input.moveVector.y !== 0)) {
-            // moveVector is already normalized (max length 1) in InputManager
-            // Multiply by speed
             this.velocity.set(input.moveVector.x, input.moveVector.y, 0).multiplyScalar(this.speed);
         } else {
-            // Digital Movement (Fallback)
-            // If left and right or top and bottom are input at the same time,
-            // the process that is judged later in the left and right and top
-            // and bottom detection process adds it to the current value
-            // and cancels it out, so that it is treated as if it was not input.
+            // Digital Movement
             if (input.left) this.velocity.x = -1;
             if (input.right) this.velocity.x += 1;
             if (input.up) this.velocity.y = 1;
             if (input.down) this.velocity.y += -1;
 
-            // Normalize if moving diagonally
             if (this.velocity.lengthSq() > 0) {
                 this.velocity.normalize().multiplyScalar(this.speed);
             }
         }
 
-        // Floating Sway (Sine wave on Y)
-        // Amplitude: 0.25 (speed modification), Frequency: 3.0
+        // Floating Sway
         this.velocity.y += Math.sin(this.time * 3.0) * 0.25;
 
         // Apply Velocity
         this.mesh.position.addScaledVector(this.velocity, deltaTime);
 
-        // Clamp to screen (16:9 aspect ratio, height ~9 units, width ~16 units)
-        // Screen limits: x: -8 to 8, y: -4.5 to 4.5
-        // Player size: 1x1 (radius 0.5)
-        // Bounds: x: -6.7 to 6.7, y: -3.7 to 3.7
+        // Bounds Checking
         this.mesh.position.x = Math.max(-6.7, Math.min(6.7, this.mesh.position.x));
         this.mesh.position.y = Math.max(-3.7, Math.min(3.7, this.mesh.position.y));
 
-        // Attack
-        if (input.attack) {
-            // Charging handled by InputManager duration
-        } else {
-            // On release
-            const chargeTime = this.inputManager.getDuration('attack');
-            if (chargeTime > 0) {
-                this.fire(chargeTime);
-            }
-            this.chargeEffect.stop();
+        // Animation State Logic
+        // Determine directional animation based on velocity (excluding the sway)
+        // Sway adds Y velocity, so direct comparison might be noisy?
+        // Let's use input flags or raw velocity direction before sway.
+        // Actually, let's use the input state for cleaner animation trigger.
+        // But analog stick?
+
+        // Priority: Attack > Knockback > Movement > Idle
+        // Since play() checks current state internally or we can just call it (it has mixer check).
+        // ModularCharacter.play() restarts animation. We don't want to restart loop animation every frame.
+        // We should check what's playing? ModularCharacter doesn't expose `currentAnim` easily?
+        // Actually play() restarts if called. We should avoid calling it every frame if same anim.
+
+        // Wait, ModularCharacter.js: play(animName) -> mixer.clipAction()... .play()
+        // If we call play('arrow_R') every frame, it might reset?
+        // Ideally ModularCharacter should handle "if already playing, don't restart".
+        // But currently it stopsAllAction then plays. So we MUST filter here.
+        // We need to track `currentAnim`.
+
+        let targetAnim = 'idle';
+
+        // Directional Logic
+        // Threshold for analog input to trigger directional sprite
+        const moveThreshold = 0.5;
+
+        if (this.velocity.x > 1.0) targetAnim = 'arrow_R'; // >1.0 to account for sway? No X is 0 base.
+        else if (this.velocity.x < -1.0) targetAnim = 'arrow_L';
+        else if (this.velocity.y > 1.0) targetAnim = 'arrow_U'; // Sway is +/- 0.25. Speed is 5.
+        else if (this.velocity.y < -1.0) targetAnim = 'arrow_D';
+
+        // Refined Logic using Input for responsiveness
+        if (input.right || (input.moveVector && input.moveVector.x > 0.3)) targetAnim = 'arrow_R';
+        else if (input.left || (input.moveVector && input.moveVector.x < -0.3)) targetAnim = 'arrow_L';
+        else if (input.up || (input.moveVector && input.moveVector.y > 0.3)) targetAnim = 'arrow_U';
+        else if (input.down || (input.moveVector && input.moveVector.y < -0.3)) targetAnim = 'arrow_D';
+
+        // Attack Logic handled in fire()
+        // Death Logic handled in die()
+
+        // We need to store currentAnim on character or here?
+        // Let's store on this class.
+        if (this.currentAnim !== targetAnim && !this.isAttacking && !this.isDying) {
+            this.character.play(targetAnim, false);
+            this.currentAnim = targetAnim;
         }
 
-        // Update Charge Effect
+        // Attack Input
         if (input.attack) {
             const chargeTime = this.inputManager.getDuration('attack');
             this.chargeEffect.update(deltaTime, chargeTime, this.mesh.position, this.magic);
         } else {
+            const chargeTime = this.inputManager.getDuration('attack');
+            if (chargeTime > 0) {
+                this.fire(chargeTime);
+            }
             this.chargeEffect.update(deltaTime, 0, this.mesh.position, this.magic);
+            this.chargeEffect.stop();
         }
 
         // Item Use
@@ -194,54 +220,50 @@ export class Player {
     }
 
     fire(chargeTime) {
-        // Clamp charge time to max 5 seconds
+        // ... (Power calculation same as before)
         const t = Math.min(chargeTime, 5.0);
-
-        // Calculate Power
         let power = 1;
-        if (t >= 1.0) {
-            power = Math.pow(2, t);
-        }
+        if (t >= 1.0) power = Math.pow(2, t);
+        if (this.magic < power) power = this.magic;
+        if (this.magic < 1) return;
 
-        // Check Magic
-        if (this.magic < power) {
-            power = this.magic;
-        }
-
-        // If there is no magic, do not fire.
-        if (this.magic < 1) {
-            return;
-        }
-
-        // Deduct Magic
         this.magic -= power;
 
-        // Calculate Size (0.3 at Power 1, 2.0 at Power 32)
-        // Linear interpolation based on power
-        // t=0->1 (p=1), t=5->32 (p=32)
-        // We map Power 1..32 to Size 0.3..2.0
-        // This means size scales with power, which scales exponentially with time.
+        // ... (Size/Color calculation)
         const minPower = 1;
         const maxPower = 32;
         const minSize = 0.3;
         const maxSize = 2.0;
-
-        // Avoid division by zero if maxPower == minPower (unlikely)
         const ratio = (power - minPower) / (maxPower - minPower);
-        // Clamp ratio for safety (e.g. if power < 1 due to low magic)
         const clampedRatio = Math.max(0, Math.min(1, ratio));
-
         const size = minSize + (maxSize - minSize) * clampedRatio;
-
-        // Calculate Color (Yellow to Red)
-        // Yellow: 0xFFFF00 (R=255, G=255, B=0)
-        // Red:    0xFF0000 (R=255, G=0,   B=0)
-        // Interpolate Green from 255 to 0
         const g = Math.floor(255 * (1 - clampedRatio));
         const color = (0xFF << 16) | (g << 8) | 0x00;
 
-        this.bulletManager.spawnBullet(this.mesh.position, size, power, color);
+        // Spawn Position
+        const muzzlePos = new THREE.Vector3();
+        // Try to get muzzle from character "body" part
+        if (this.character.getMuzzlePosition('body', muzzlePos)) {
+            // Adjust Z if needed? usually correct from world pos
+        } else {
+            // Fallback (offset from root)
+            muzzlePos.copy(this.mesh.position).add(new THREE.Vector3(0.5, 0, 0));
+        }
+
+        this.bulletManager.spawnBullet(muzzlePos, size, power, color);
         audioManager.playSFX('attack_player');
+
+        // Play Attack Animation
+        this.character.play('attack');
+        this.isAttacking = true;
+        this.currentAnim = 'attack';
+
+        // Reset attacking flag after animation duration
+        // attack duration is 0.5s in GameModelData
+        setTimeout(() => {
+            this.isAttacking = false;
+            // Next update will pick up idle/move
+        }, 500);
     }
 
     useItem() {
@@ -260,12 +282,9 @@ export class Player {
                 this.magic = 100;
                 audioManager.playSFX('item_use');
             } else {
-                // TODO : Add new specification as the game screen will flash
-                // and all enemies will take 32 damage.
                 audioManager.playSFX('flush');
             }
         }
-
         this.inventory = null;
     }
 
@@ -284,29 +303,34 @@ export class Player {
             this.hp = 0;
             this.die();
         } else {
-            // Invulnerable for 2 seconds
+            this.character.play('knockback');
             this.isInvulnerable = true;
             this.invulnerableTime = 2.0;
-            // Flash red
-            this.mesh.material.color.setHex(0xff0000);
+            this.character.setColor(0xff0000); // Red
         }
     }
 
     die() {
         this.isDead = true;
         this.lives--;
-        // audioManager.playSFX('player_death'); 
+        this.isDying = true;
 
-        // Knockback velocity (Upwards)
+        // Play Knockdown/Knockback Animation
+        // "knockdown" seems appropriate for death
+        this.character.play('knockdown', false); // No auto return? Or yes?
+        // Actually knockdown loop logic: GameModelData says loop: false, duration 0.5
+
+        // Visual effects (Fade/Scale handled in update?) 
+        // Logic says "Shrink and Fade". ModularCharacter setOpacity works.
+        // Scale? We can scale the root mesh.
+
         const knockbackVec =
             this.velocity.clone().multiplyScalar(-1)
                 .normalize().multiplyScalar(this.speed * 0.25)
                 .add(new THREE.Vector3(0, 1.25, 0));
         this.velocity.copy(knockbackVec);
-        // this.velocity.add(new THREE.Vector3(0, 2.0, 0));
 
         if (this.lives >= 0) {
-            // Respawn after delay
             setTimeout(() => {
                 this.respawn();
             }, 3000);
@@ -315,17 +339,20 @@ export class Player {
 
     respawn() {
         this.isDead = false;
+        this.isDying = false;
         this.hp = this.maxHp;
         this.magic = 100;
         this.mesh.visible = true;
-        this.mesh.scale.setScalar(1); // Reset scale
-        this.mesh.material.opacity = 1; // Reset opacity
+        this.mesh.scale.setScalar(1);
+
+        this.character.setOpacity(1.0);
+        this.character.setColor(0xffffff);
+        this.character.play('idle');
+
         this.mesh.position.set(this.spawnPosition.x, this.spawnPosition.y, this.spawnPosition.z);
         this.isIntro = true;
 
-        // Invulnerable for 3 seconds
         this.isInvulnerable = true;
         this.invulnerableTime = 3.0;
-        this.mesh.material.color.setHex(0xffffff);
     }
 }

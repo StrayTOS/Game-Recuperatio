@@ -74,7 +74,7 @@ export class TitleScreen extends BaseScene {
         container.appendChild(startBtn);
 
         const copyright = document.createElement('div');
-        copyright.textContent = '© 2025 Magnus Crunch Strayers. All rights reserved.';
+        copyright.textContent = '© 2025 - 2026 Magnus Crunch Strayers. All rights reserved.';
         copyright.style.marginTop = '100px';
         copyright.style.fontSize = '28px';
         container.appendChild(copyright);
@@ -88,7 +88,7 @@ export class TitleScreen extends BaseScene {
 
         // Version
         const version = document.createElement('div');
-        version.textContent = 'Version 0.2.6';
+        version.textContent = 'Version 0.2.8';
         version.style.marginLeft = '32px';
         version.style.textAlign = 'left';
         version.style.fontSize = '24px';
@@ -97,7 +97,7 @@ export class TitleScreen extends BaseScene {
 
         // AI Notice
         const aiNotice = document.createElement('div');
-        aiNotice.textContent = "Created using Google Antigravity's Gemini 3 Pro (High).";
+        aiNotice.textContent = "Created using Google Antigravity and Gemini.";
         aiNotice.style.marginRight = '32px';
         aiNotice.style.textAlign = 'right';
         aiNotice.style.fontSize = '24px';

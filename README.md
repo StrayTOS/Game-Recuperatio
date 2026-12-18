@@ -1,12 +1,22 @@
 # Recuperatio
-This is a game project being created using Google Antigravity's Gemini 3 Pro (High) Agent.  
-  
+This is a game project created using Google Antigravity (IDE) and Gemini. 
+
+## History of the project
+#### Version 0.2.6 and earlier
+2025/12/20: Gemini 3 Pro (High) AI Agent was used for this project.
+
+#### Version 0.2.7 and later
+2026/12/19: Gemini 4 Hydrogen AI Agent was used for this project.
+
+
+## Screen Shot
 [![Game screen video](https://github.com/StrayTOS/Game-Recuperatio/blob/master/Images/screenshot.png)](https://youtu.be/jeG5tUKi5dw)  
   
-[You can play "Recuperatio" here.](https://straytos.github.io/Game-Recuperatio/)  
+You can play the project "Recuperatio"  [here](https://straytos.github.io/Game-Recuperatio/).
   
   
-LICENSE : "Attribution-NonCommercial-NoDerivatives 4.0 International"   
+## LICENSE
+"Attribution-NonCommercial-NoDerivatives 4.0 International"   
   
 **[Supplementary Information and Disclaimer]**  
   
@@ -17,12 +27,12 @@ The following points clarify the terms of use and liability:
 *   Any redistribution beyond the terms of the above license, including posting on other websites or SNS platforms, is strictly prohibited.  
   
   
-===== Initial Specifications =====  
+## Initial Specifications
   
 The initial specifications were as follows. There were some path errors in the initial artifacts, but I fixed them and the overall flow was established to a certain extent. The generated images were manually re-edited into pixel-perfect images and transparency was applied. The background of the shooting game screen uses an atlas texture, but I was unable to create the desired image even with Google Antigravity's Nano Banana Pro. Therefore, the images I manually connected were simply edited and remain unfinished. This may be a challenge when creating a game using Antigravity. This will require the ability to accurately communicate prompts to Nano Banana Pro. In the case of Antigravity's Gemini 3 Pro, separate prompts for image generation are created based on the considerations, which could lead to misunderstandings between the Agent and the user. Antigravity may need to take such misinterpretations into consideration.  
   
   
-===== Below are the initial instructions I gave to the Agent =====  
+## Below are the initial instructions I gave to the Agent  
   
 #Your Role    
  ##Game Creator  

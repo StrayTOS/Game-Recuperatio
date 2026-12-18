@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BaseScene } from '../GameEngine/BaseScene.js';
 import { audioManager } from '../GameEngine/AudioManager.js';
 import { textureManager } from '../GameEngine/TextureManager.js';
+import { GeometryUtils } from '../GameEngine/GeometryUtils.js';
 
 export class PrologueScreen extends BaseScene {
     setup() {
@@ -39,56 +40,19 @@ export class PrologueScreen extends BaseScene {
             const meshHeight = 9;
             const geometry = new THREE.PlaneGeometry(meshWidth, meshHeight);
 
-            // TODO  Ideally, the mechanism for setting UVs from the atlas texture, including generating BG in the ShootingScreen, should be separated as a game system, but currently it is run locally in a fixed loop to save time. Unlike the background, there is no need to set coordinates, so the process is commented out and skipped.
-            for (let i = 0; i < 16; i++) {
+            // Use the new utility to set UVs
+            GeometryUtils.setAtlasCellUVs(geometry, 4, 4, 13);
 
-                // TODO : This is a temporary process as it is a local, one-time loop. This process will no longer be necessary once a UV specification mechanism is in place in the game system.
-                if (i !== 13) {
-                    continue;
-                }
-
-                // Clone geometry to modify UVs
-                const geo = geometry.clone();
-                const uvs = geo.attributes.uv;
-
-                // Calculate UVs
-                // 4 Rows, 4 Columns
-                const row = Math.floor(i / 4);
-                const col = i % 4;
-
-                // V is inverted in Three.js (0 is bottom)
-                // Row 0 (Top) -> V: 0.75 to 1.0
-                // Row 1 -> V: 0.5 to 0.75
-                // Row 2 -> V: 0.25 to 0.5
-                // Row 3 -> V: 0.0 to 0.25
-                const vMin = 1.0 - ((row + 1) * 0.25);
-                const vMax = 1.0 - (row * 0.25);
-                const uMin = col * 0.25;
-                const uMax = (col + 1) * 0.25;
-
-                // Quad UVs: BL, BR, TL, TR (indexed)
-                // We want:
-                // 0: (uMin, vMax)
-                // 1: (uMax, vMax)
-                // 2: (uMin, vMin)
-                // 3: (uMax, vMin)
-
-                uvs.setXY(0, uMin, vMax);
-                uvs.setXY(1, uMax, vMax);
-                uvs.setXY(2, uMin, vMin);
-                uvs.setXY(3, uMax, vMin);
-
-                const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
-                const mesh = new THREE.Mesh(geo, material);
-                // mesh.position.x = i * meshWidth;
-                this.sub_bg.add(mesh);
-            }
+            const material = new THREE.MeshBasicMaterial({ map: texture, side: THREE.DoubleSide });
+            const mesh = new THREE.Mesh(geometry, material);
+            this.sub_bg.add(mesh);
 
             // Coordinates are specified behind the background to create a sense of depth.
             this.sub_bg.position.z = -3.5;
             this.sub_bg.scale.set(2.0, 2.0, 1);
         }
     }
+
 
     createUI() {
         const container = document.createElement('div');

@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import { textureManager } from '../GameEngine/TextureManager.js';
+import { ModularCharacter } from '../GameEngine/ModularCharacter.js';
+import { GAME_MODEL_DATA as MODEL_DATA_ITEM_BOX } from '../CharacterSettings/ModelData_Item_Box.js';
+import { GAME_MODEL_DATA as MODEL_DATA_ITEM_HEALTH } from '../CharacterSettings/ModelData_Item_Health.js';
+import { GAME_MODEL_DATA as MODEL_DATA_ITEM_MAGIC } from '../CharacterSettings/ModelData_Item_Magic.js';
 
 export class ItemManager {
     constructor(scene) {
@@ -8,70 +12,96 @@ export class ItemManager {
     }
 
     spawnItem(position, type, velocity) {
-        const texturePath = type === 'health' ? 'TextureImage/item_health.png' : 'TextureImage/item_magic.png';
-        const texture = textureManager.getTexture(texturePath);
+        let modelData, charId, texturePath;
 
-        if (texture) {
-            const geometry = new THREE.PlaneGeometry(0.75, 0.75);
-            const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide });
-            const mesh = new THREE.Mesh(geometry, material);
-            this.setupItemMesh(mesh, position, type, velocity);
+        if (type === 'itembox') {
+            modelData = MODEL_DATA_ITEM_BOX;
+            charId = 'item_box';
+            texturePath = 'TextureImage/items_effects_atlas.png'; // Defined in ModelData, but preloaded in main.js
+        } else if (type === 'health') {
+            modelData = MODEL_DATA_ITEM_HEALTH;
+            charId = 'item_health';
+            texturePath = 'TextureImage/items_effects_atlas.png';
+        } else if (type === 'magic') {
+            modelData = MODEL_DATA_ITEM_MAGIC;
+            charId = 'item_magic';
+            texturePath = 'TextureImage/items_effects_atlas.png';
         } else {
-            // Fallback
-            const geometry = new THREE.PlaneGeometry(0.75, 0.75);
-            const color = type === 'health' ? 0xff0000 : 0x0000ff;
-            const material = new THREE.MeshBasicMaterial({ color: color, side: THREE.DoubleSide });
-            const mesh = new THREE.Mesh(geometry, material);
-            this.setupItemMesh(mesh, position, type, velocity);
+            console.warn(`Unknown item type: ${type}`);
+            return;
         }
-    }
 
-    setupItemMesh(mesh, position, type, velocity) {
-        mesh.position.copy(position);
-        this.scene.add(mesh);
+        const texture = textureManager.getTexture(texturePath);
+        if (texture) {
+            const textureMap = { 0: texture };
+            const character = new ModularCharacter(
+                this.scene,
+                modelData,
+                charId,
+                position.x,
+                position.y,
+                textureMap
+            );
 
-        this.items.push({
-            mesh: mesh,
-            type: type,
-            active: true,
-            velocity: velocity ? velocity.clone() : new THREE.Vector3(-1, 0, 0) // Use passed velocity or default drift
-        });
+            // Play idle animation
+            character.play('idle');
+
+            // Setup item logic object
+            const item = {
+                character: character, // Store reference to ModularCharacter
+                mesh: character.root,   // ModularCharacter.root is the Group
+                type: type,
+                active: true,
+                velocity: velocity ? velocity.clone() : new THREE.Vector3(-1, 0, 0),
+                isFading: false,
+                fadeTime: 0,
+                shouldRemove: false,
+                radius: 0.4 // Default radius, though logic might checking collision against mesh?
+                // Logic uses checkCollisions in ShootingScreen: isColliding(obj1, obj2)
+                // obj.radius || 0.5.
+            };
+
+            // Adjust Z position
+            item.mesh.position.z = position.z || 0.002;
+
+            this.items.push(item);
+        } else {
+            console.error(`Texture not found for item: ${texturePath}`);
+        }
     }
 
     update(deltaTime) {
         this.items.forEach(item => {
-            if (item.shouldRemove) return; // Already marked for removal
+            if (item.shouldRemove) return;
+
+            // ModularCharacter update
+            if (item.character) {
+                item.character.update(deltaTime);
+            }
 
             if (item.isFading) {
                 item.fadeTime -= deltaTime;
                 const alpha = Math.max(0, item.fadeTime / 2.5);
-                if (item.mesh && item.mesh.material) {
-                    item.mesh.material.opacity = alpha;
-                    item.mesh.material.transparent = true;
+
+                if (item.character) {
+                    item.character.setOpacity(alpha);
                 }
+
                 if (item.fadeTime <= 0) {
                     item.shouldRemove = true;
                 }
 
-                // If collected, move towards inventory frame (Top Center)
                 if (item.isCollected) {
                     const target = new THREE.Vector3(0, 3.5, 0);
                     const dir = new THREE.Vector3().subVectors(target, item.mesh.position).normalize();
-                    const speed = 15; // Fast speed
+                    const speed = 15;
                     item.mesh.position.addScaledVector(dir, speed * deltaTime);
 
-                    // If close to target, remove
                     if (item.mesh.position.distanceTo(target) < 0.5) {
                         item.shouldRemove = true;
                     }
                     return;
                 }
-
-                // If just fading (not collected, e.g. maybe timeout?), continue normal movement?
-                // Currently only deactivate() sets isFading, which is used for off-screen.
-                // But off-screen removes immediately.
-                // So isFading is mainly for collection now.
-                // But let's keep the return here to skip normal movement if fading.
                 return;
             }
 
@@ -90,7 +120,11 @@ export class ItemManager {
         // Cleanup
         this.items = this.items.filter(item => {
             if (item.shouldRemove) {
-                if (item.mesh) this.scene.remove(item.mesh);
+                if (item.character) {
+                    item.character.dispose();
+                } else if (item.mesh) {
+                    this.scene.remove(item.mesh);
+                }
                 return false;
             }
             return true;
@@ -104,7 +138,6 @@ export class ItemManager {
         item.fadeTime = 2.5;
     }
 
-    // TODO: Is this method used? Remove it if it's no longer used.
     deactivate(item) {
         item.active = false;
         item.isFading = true;

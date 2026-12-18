@@ -50,7 +50,6 @@ class Game {
             'TextureImage/background_forest.png',
             'TextureImage/title_logo_only.png',
             'TextureImage/prologue_window.png',
-            'TextureImage/stage1_atlas.png',
             'TextureImage/objective_bg.png',
             'TextureImage/player_wizard.png',
             'TextureImage/enemy_ghost.png',
@@ -63,7 +62,14 @@ class Game {
             'TextureImage/icon_hat.png',
             'TextureImage/epilogue_diary.png',
             'TextureImage/gameover_bg.png',
-            'TextureImage/ending_bg.png'
+            'TextureImage/ending_bg.png',
+            "TextureImage/items_effects_atlas.png",
+            'TextureImage/player_wizard_atlas.png',
+            'TextureImage/stage1_atlas.png',
+            'TextureImage/enemy_ghost_atlas.png',
+            'TextureImage/enemy_skeleton_atlas.png',
+            'TextureImage/enemy_dragon_atlas.png',
+            'TextureImage/enemy_woodgolem_atlas.png',
         ];
 
         // Combined loading progress
