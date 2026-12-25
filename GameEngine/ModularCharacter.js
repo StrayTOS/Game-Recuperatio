@@ -21,6 +21,7 @@ export class ModularCharacter {
 
         this.mixer = new THREE.AnimationMixer(this.root);
         this.clips = {};
+        this._currentAction = null;
 
         // State for batch updates
         this._targetOpacity = 1.0;
@@ -316,21 +317,38 @@ export class ModularCharacter {
      * 指定したアニメーションを再生する
      * @param {string} animName - 再生するアニメーションの名前
      * @param {boolean} autoReturnToIdle - アニメーションが完了したらidleに戻す
+     * @param {number} fadeDuration - 前アニメーションからのクロスフェード秒数（0で即時切替）
      */
-    play(animName, autoReturnToIdle = true) {
+    play(animName, autoReturnToIdle = true, fadeDuration = 0) {
         if (!this.clips[animName]) return;
         const action = this.mixer.clipAction(this.clips[animName]);
-        if (action.isRunning()) { return; } // prevent multiple play
+        if (this._currentAction === action && action.isRunning()) { return; } // prevent multiple play
         const loopDef = this.gameModelData.ANIM_DEFS[this.charId][animName].loop;
-        this.mixer.stopAllAction();
+        const prevAction = this._currentAction;
+
         this.mixer.removeEventListener("finished", this.onFinished);
         if (!loopDef && autoReturnToIdle) {
             this.mixer.addEventListener("finished", this.onFinished, { once: true });
         }
+
         action.reset();
+        action.enabled = true;
+        action.setEffectiveTimeScale(1);
+        action.setEffectiveWeight(1);
         action.setLoop(loopDef ? THREE.LoopRepeat : THREE.LoopOnce);
         action.clampWhenFinished = !loopDef;
-        action.play();
+
+        if (prevAction && prevAction !== action && fadeDuration > 0) {
+            action.play();
+            action.crossFadeFrom(prevAction, fadeDuration, false);
+        } else {
+            this.mixer.stopAllAction();
+            action.play();
+        }
+
+        this._currentAction = action;
+        // 切替直後に即座に評価し、1フレームの未評価／フリッカーを防ぐ
+        this.mixer.update(0);
     }
 
     /**
@@ -409,6 +427,7 @@ export class ModularCharacter {
         this.colliders = null;
         this.muzzles = null;
         this.clips = null;
+        this._currentAction = null;
 
         // 共有リソース（gameModelDataやTexture）への参照を切る
         // ※Texture自体のdispose()は行いません（他のキャラと共有している前提のため）

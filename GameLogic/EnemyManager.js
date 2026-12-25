@@ -231,22 +231,6 @@ class Enemy {
     update(deltaTime, playerPosition) {
         this.timeAlive += deltaTime;
 
-        if (this.character) {
-            this.character.update(deltaTime);
-
-            // Flash effect
-            /* if (this.damageFlashTime > 0) {
-                this.damageFlashTime -= deltaTime;
-                if (this.damageFlashTime <= 0) {
-                    this.character.setColor(0xffffff);
-                }
-            } */
-            // Note: ModularCharacter.setColor updates target color.
-            // If we want it to revert, we must explicitly set it back.
-            // However, batched updates might be tricky if we spam it.
-            // Let's rely on takeDamage setting it to RED and then a timer reverting it.
-        }
-
         if (this.active && !this.isDead) {
             // Revert damage flash
             if (this.damageFlashTime > 0) {
@@ -266,6 +250,11 @@ class Enemy {
             this.velocity.x *= 0.98;
             this.velocity.y -= 9.8 * deltaTime * this.GRAVITY_FACTOR;
             this.mesh.position.addScaledVector(this.velocity, deltaTime);
+        }
+
+        // 状態遷移・play()・setColor() を反映した後でミキサー／マテリアルを更新する
+        if (this.character) {
+            this.character.update(deltaTime);
         }
 
         // Offscreen check
@@ -316,7 +305,7 @@ class Enemy {
             if (this.bossTimer > 6.0) { // Entrance anim length TODO When entrance anim finished, change bossState to 'idle'
                 this.bossState = 'idle';
                 this.bossTimer = 0;
-                this.character.play('idle');
+                this.character.play('idle', true, 0.2);
             }
             return;
         }
@@ -334,16 +323,16 @@ class Enemy {
             return;
         }
 
-        // Attack States
+        // Attack States (ModelData_Enemy_WoodGolem の ANIM_DEFS duration に一致させる)
         this.bossTimer += deltaTime;
-        let duration = 2.0;
-        if (this.bossState === 'attack_B') duration = 3.2;
-        if (this.bossState === 'attack_C') duration = 2.8;
+        let duration = 1.75;
+        if (this.bossState === 'attack_B') duration = 3.0;
+        if (this.bossState === 'attack_C') duration = 2.5;
 
         if (this.bossTimer > duration) {
             this.bossState = 'idle';
             this.bossTimer = 0;
-            this.character.play('idle');
+            this.character.play('idle', true, 0.2);
         }
     }
 
@@ -353,15 +342,15 @@ class Enemy {
 
         if (rand < 0.33) {
             this.bossState = 'attack_A';
-            this.character.play('attack_A');
+            this.character.play('attack_A', false, 0.2);
             this.scheduleAttackA();
         } else if (rand < 0.66) {
             this.bossState = 'attack_B';
-            this.character.play('attack_B');
+            this.character.play('attack_B', false, 0.2);
             this.scheduleAttackB();
         } else {
             this.bossState = 'attack_C';
-            this.character.play('attack_C');
+            this.character.play('attack_C', false, 0.2);
             this.scheduleAttackC();
         }
     }
@@ -415,6 +404,7 @@ class Enemy {
     shoot() {
         if (this.type === 'itembox') return;
         if (!this.player || !this.player.mesh) return;
+        if (this.type === 'ghost') return;
 
         let type = 'energy';
         let speed = 5;
